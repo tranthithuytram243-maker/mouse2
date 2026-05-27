@@ -1,0 +1,521 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+<title>Word Smash Arena Ultimate</title>
+
+<script src="https://cdn.jsdelivr.net/npm/phaser@3/dist/phaser.js"></script>
+
+<style>
+
+body{
+    margin:0;
+    overflow:hidden;
+    background:#111;
+    font-family:Arial;
+}
+
+/* MENU */
+#menuScreen{
+    position:absolute;
+    width:100%;
+    height:100%;
+    background: radial-gradient(circle at top,#263238,#111);
+    display:flex;
+    justify-content:center;
+    align-items:center;
+    flex-direction:column;
+    z-index:9999;
+}
+
+#gameTitle{
+    color:#fff;
+    font-size:72px;
+    font-weight:bold;
+    text-align:center;
+    text-shadow:0 0 10px #00ffff,0 0 20px #00ffff,0 0 40px #00ffff;
+    margin-bottom:20px;
+}
+
+#subTitle{
+    color:#ddd;
+    font-size:24px;
+    margin-bottom:40px;
+}
+
+#playBtn{
+    padding:18px 60px;
+    border:none;
+    border-radius:18px;
+    font-size:34px;
+    font-weight:bold;
+    cursor:pointer;
+    color:white;
+    background:linear-gradient(45deg,#00bcd4,#2196f3);
+    box-shadow:0 0 20px #00e5ff;
+    transition:0.2s;
+}
+
+#playBtn:hover{ transform:scale(1.08); }
+
+/* UI */
+#question{
+    position:absolute;
+    top:20px;
+    width:100%;
+    text-align:center;
+    color:#fff;
+    font-size:38px;
+    font-weight:bold;
+    z-index:10;
+    text-shadow:0 0 8px #00ffff,0 0 16px #00ffff;
+    display:none;
+}
+
+#challengeBox{
+    position:absolute;
+    top:90px;
+    left:50%;
+    transform:translateX(-50%);
+    background:rgba(0,0,0,0.65);
+    padding:14px 28px;
+    border-radius:16px;
+    color:white;
+    z-index:999;
+    text-align:center;
+    font-size:20px;
+    border:2px solid #00e5ff;
+    display:none;
+}
+
+#popup{
+    position:absolute;
+    top:160px;
+    left:50%;
+    transform:translateX(-50%);
+    color:#ffd700;
+    font-size:28px;
+    font-weight:bold;
+    z-index:999;
+    text-align:center;
+    text-shadow:0 0 10px #000;
+    pointer-events:none;
+}
+
+#ui{
+    position:absolute;
+    top:10px;
+    left:10px;
+    color:#fff;
+    z-index:10;
+    font-size:20px;
+    display:none;
+}
+
+.panel{ margin-bottom:8px; }
+
+#items{
+    position:absolute;
+    right:20px;
+    top:20px;
+    color:white;
+    z-index:20;
+    font-size:20px;
+    text-align:right;
+    display:none;
+}
+
+.item{ margin-bottom:8px; }
+
+#controls{
+    position:absolute;
+    bottom:10px;
+    left:10px;
+    color:white;
+    z-index:30;
+    font-size:18px;
+    line-height:1.7;
+    display:none;
+}
+
+</style>
+</head>
+
+<body>
+
+<div id="menuScreen">
+    <div id="gameTitle">ARENA OF WORDS</div>
+    <div id="subTitle">Đập chuột học từ vựng tiếng Anh</div>
+    <button id="playBtn">▶ PLAY</button>
+</div>
+
+<div id="question"></div>
+<div id="challengeBox"></div>
+<div id="popup"></div>
+
+<div id="ui">
+    <div class="panel">⭐ Score: <span id="score">0</span></div>
+    <div class="panel">❤️ Lives: <span id="lives">3</span></div>
+    <div class="panel">⚡ Combo: <span id="combo">0</span></div>
+    <div class="panel">🏆 Level: <span id="level">1</span></div>
+</div>
+
+<div id="items">
+   
+</div>
+
+<div id="controls">
+Q = Freeze Time<br>
+W = Double Score<br>
+</div>
+
+<script>
+
+/* ================= WORDS ================= */
+const WORDS = [
+{en:"Apple", vi:"Táo"},
+{en:"Dog", vi:"Chó"},
+{en:"Book", vi:"Sách"},
+{en:"Teacher", vi:"Giáo viên"},
+{en:"Beautiful", vi:"Đẹp"},
+{en:"Fast", vi:"Nhanh"},
+{en:"Water", vi:"Nước"},
+{en:"School", vi:"Trường học"},
+{en:"Travel", vi:"Du lịch"},
+{en:"Environment", vi:"Môi trường"},
+{en:"Science", vi:"Khoa học"},
+{en:"Language", vi:"Ngôn ngữ"}
+];
+
+let score = 0;
+let lives = 3;
+let combo = 0;
+let level = 1;
+
+let currentCorrect = "";
+let doubleScore = false;
+let freezeMode = false;
+let gameStarted = false;
+
+let levelTarget = 120;
+let levelTime = 40;
+let timeLeft = 40;
+let levelCompleted = false;
+
+const inventory = { freeze:0, double:0, heal:0, bomb:0 };
+const holes = [];
+const bgObjects = [];
+
+/* ================= BACKGROUND ================= */
+function getTheme(lv){
+    if(lv <= 2) return "forest";
+    if(lv <= 4) return "desert";
+    if(lv <= 6) return "cyber";
+    return "volcano";
+}
+
+function createBackground(scene, lv){
+    clearBackground(scene);
+
+    const theme = getTheme(lv);
+    const w = window.innerWidth;
+    const h = window.innerHeight;
+
+    let skyColor, groundColor, tileA, tileB;
+
+    if(theme === "forest"){
+        skyColor = 0x1b4332;
+        groundColor = 0x2d6a4f;
+        tileA = 0x40916c;
+        tileB = 0x52b788;
+    }
+    else if(theme === "desert"){
+        skyColor = 0x8d6e63;
+        groundColor = 0xc2a679;
+        tileA = 0xd4a373;
+        tileB = 0xe9c46a;
+    }
+    else if(theme === "cyber"){
+        skyColor = 0x0f0c29;
+        groundColor = 0x302b63;
+        tileA = 0x00e5ff;
+        tileB = 0xff00ff;
+    }
+    else{
+        skyColor = 0x3d0000;
+        groundColor = 0x6a040f;
+        tileA = 0xd00000;
+        tileB = 0xffba08;
+    }
+
+    const sky = scene.add.rectangle(w/2,h/4,w,h/2,skyColor);
+    const ground = scene.add.rectangle(w/2,h*0.72,w,h*0.6,groundColor);
+
+    bgObjects.push(sky, ground);
+
+    const tileSize = 80;
+    for(let y=h*0.45;y<h;y+=tileSize){
+        for(let x=0;x<w;x+=tileSize){
+            const color=(Math.floor(x/tileSize)+Math.floor(y/tileSize))%2===0?tileA:tileB;
+            let tile=scene.add.rectangle(x+tileSize/2,y+tileSize/2,tileSize,tileSize,color);
+            tile.setStrokeStyle(1,0x000000,0.15);
+            bgObjects.push(tile);
+        }
+    }
+}
+
+function clearBackground(scene){
+    bgObjects.forEach(o => o.destroy());
+    bgObjects.length = 0;
+}
+
+/* ================= PHASER ================= */
+const config = {
+    type:Phaser.AUTO,
+    width:window.innerWidth,
+    height:window.innerHeight,
+    scene:{ preload, create }
+};
+
+new Phaser.Game(config);
+
+document.getElementById("playBtn").onclick = ()=>{
+
+    document.getElementById("menuScreen").style.display = "none";
+    document.getElementById("question").style.display = "block";
+    document.getElementById("ui").style.display = "block";
+    document.getElementById("items").style.display = "block";
+    document.getElementById("controls").style.display = "block";
+    document.getElementById("challengeBox").style.display = "block";
+
+    gameStarted = true;
+
+    startLevel();
+    createQuestion();
+};
+
+function preload(){}
+
+function create(){
+    createBackground(this, level);
+    createHoles(this);
+
+    /* 🔥 TĂNG ĐỘ KHÓ: spawn nhanh dần theo level */
+    this.time.addEvent({
+        delay: Math.max(400, 1050 - level * 60),
+        callback:()=>{
+            if(gameStarted && !levelCompleted){
+                spawnMole(this);
+            }
+        },
+        loop:true
+    });
+
+    window.currentScene = this;
+}
+
+/* ================= LEVEL SYSTEM (KHÓ HƠN) ================= */
+function startLevel(){
+
+    levelCompleted = false;
+
+    /* 🔥 mục tiêu tăng nhanh hơn */
+    levelTarget = 120 + (level - 1) * 120;
+
+    /* 🔥 thời gian giảm dần */
+    timeLeft = Math.max(20, 40 - level * 2);
+
+    createBackground(window.currentScene, level);
+    updateChallengeUI();
+
+    const timer = setInterval(()=>{
+
+        if(!gameStarted || levelCompleted){
+            clearInterval(timer);
+            return;
+        }
+
+        timeLeft--;
+        updateChallengeUI();
+
+        if(timeLeft <= 0){
+            checkLevelEnd();
+        }
+
+    },1000);
+}
+
+function checkLevelEnd(){
+
+    if(levelCompleted) return;
+
+    if(score >= levelTarget){
+        levelCompleted = true;
+
+        showPopup("VICTORY", "🏆 LEVEL COMPLETE");
+
+        setTimeout(()=>{
+            level++;
+            openTreasureChest(window.currentScene);
+            startLevel();
+        },1200);
+
+    } else {
+        showPopup("❌ FAILED");
+        setTimeout(()=>location.reload(),2000);
+    }
+}
+
+function checkAutoWin(){
+    if(score >= levelTarget && !levelCompleted){
+        checkLevelEnd();
+    }
+}
+
+function updateChallengeUI(){
+    document.getElementById("challengeBox").innerHTML =
+        "🏆 Level " + level +
+        " | 🎯 Mục tiêu: " + levelTarget +
+        " điểm | ⏰ " + timeLeft + "s";
+}
+
+/* ================= HỐ CHUỘT ================= */
+function createHoles(scene){
+    const cols=3,rows=2;
+    const spacingX=window.innerWidth/4;
+    const spacingY=240;
+
+    for(let r=0;r<rows;r++){
+        for(let c=0;c<cols;c++){
+            const x=spacingX+c*spacingX;
+            const y=320+r*spacingY;
+            scene.add.ellipse(x,y+12,210,90,0x000000,0.35);
+            scene.add.ellipse(x,y,170,70,0x101010);
+            scene.add.ellipse(x,y+8,170,26,0x2b2b2b).setDepth(999);
+            holes.push({x,y});
+        }
+    }
+}
+
+/* ================= CHUỘT ================= */
+function spawnMole(scene){
+    const pos=Phaser.Utils.Array.GetRandom(holes);
+    const treasureMole=Math.random()<0.1;
+
+    let answer="";
+
+    if(!treasureMole){
+        const isCorrect=Math.random()>0.5;
+        if(isCorrect) answer=currentCorrect;
+        else{
+            answer=Phaser.Utils.Array.GetRandom(WORDS).vi;
+            while(answer===currentCorrect){
+                answer=Phaser.Utils.Array.GetRandom(WORDS).vi;
+            }
+        }
+    }
+
+    const container=scene.add.container(pos.x,pos.y+55);
+    container.setDepth(10);
+
+    const body=scene.add.circle(0,-40,55,treasureMole?0xd4a017:0x8b5a2b);
+    const belly=scene.add.circle(0,-18,30,treasureMole?0xffdd55:0xc68642);
+    const ear1=scene.add.circle(-28,-88,18,treasureMole?0xffcc33:0xa0522d);
+    const ear2=scene.add.circle(28,-88,18,treasureMole?0xffcc33:0xa0522d);
+
+    const eye1=scene.add.circle(-16,-50,7,0xffffff);
+    const eye2=scene.add.circle(16,-50,7,0xffffff);
+    const pupil1=scene.add.circle(-16,-50,3,0x000000);
+    const pupil2=scene.add.circle(16,-50,3,0x000000);
+
+    const nose=scene.add.circle(0,-28,8,0xff69b4);
+
+    const textBg=scene.add.rectangle(0,40,160,40,treasureMole?0x664400:0x000000,0.7);
+    const text=scene.add.text(0,40,treasureMole?"BONUS":answer,{
+        fontSize:'22px',fontStyle:'bold',color:'#ffffff'
+    }).setOrigin(0.5);
+
+    container.add([body,belly,ear1,ear2,eye1,eye2,pupil1,pupil2,nose,textBg,text]);
+    container.setSize(170,170);
+    container.setInteractive();
+
+    scene.tweens.add({targets:container,y:pos.y-10,duration:180,ease:'Back.easeOut'});
+
+    container.on('pointerdown',()=>{
+
+        scene.cameras.main.shake(80,0.004);
+
+        if(treasureMole){
+            inventory.freeze++;
+            showPopup("🎁 BONUS");
+            updateUI();
+            container.destroy();
+            return;
+        }
+
+        if(answer===currentCorrect){
+            let addScore=10+combo*2;
+            if(doubleScore) addScore*=2;
+            score+=addScore;
+            combo++;
+            checkAutoWin();
+        } else {
+            lives--; combo=0;
+            if(lives<=0){
+                alert("GAME OVER\nScore:"+score+"\nLevel:"+level);
+                location.reload();
+            }
+        }
+
+        updateUI();
+        createQuestion();
+        container.destroy();
+    });
+
+    scene.time.delayedCall(
+        Math.max(500, 1600 - level * 80), // 🔥 chuột biến mất nhanh hơn theo level
+        ()=>{
+            scene.tweens.add({
+                targets:container,
+                y:pos.y+55,
+                alpha:0,
+                duration:180,
+                onComplete:()=>container.destroy()
+            });
+        }
+    );
+}
+
+/* ================= UI ================= */
+function createQuestion(){
+    let word=Phaser.Utils.Array.GetRandom(WORDS);
+    currentCorrect=word.vi;
+    document.getElementById("question").innerHTML=
+        "Đập nghĩa đúng của từ: <span style='color:#00ffff'>"+word.en+"</span>";
+}
+
+function updateUI(){
+    document.getElementById("score").innerText=score;
+    document.getElementById("lives").innerText=lives;
+    document.getElementById("combo").innerText=combo;
+    document.getElementById("level").innerText=level;
+}
+
+function showPopup(title,desc){
+    const popup=document.getElementById("popup");
+    popup.innerHTML=title+"<br><span style='font-size:18px;color:white'>"+desc+"</span>";
+    popup.style.opacity=1;
+    setTimeout(()=>popup.style.opacity=0,2500);
+}
+
+function openTreasureChest(scene){
+    inventory.double++;
+    updateUI();
+}
+
+</script>
+
+</body>
+</html>
